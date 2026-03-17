@@ -10,7 +10,7 @@ st.set_page_config(page_title="Rekap Balita Posyandu", page_icon="👶", layout=
 st.title("👶 Aplikasi Rekap Data Balita Posyandu")
 st.markdown("Unggah file sistem, atur kriteria umur, dan unduh hasil rekapnya dalam bentuk Excel yang sudah rapi.")
 
-st.info("💡 **Cara Pakai:** Taruh pengaturan di panel sebelah kiri terlebih dahulu, lalu unggah file Posyandu Anda di kotak bagian tengah.")
+st.info("💡 **Cara Pakai:** Sesuaikan pengaturan di panel sebelah kiri terlebih dahulu, lalu unggah file Posyandu Anda di kotak bagian tengah.")
 
 # Fungsi Bantuan untuk menerjemahkan bulan ke teks "X Tahun Y Bulan"
 def format_umur(bulan_total):
@@ -33,6 +33,7 @@ with st.sidebar:
     target_date = st.date_input(
         "Hitung umur anak per tanggal berapa?", 
         value=datetime.today(),
+        format="DD/MM/YYYY",  # <--- INI DIA YANG SEMPAT HILANG TADI!
         help="Umur setiap anak akan dihitung secara akurat berdasarkan tanggal yang Anda pilih di sini. Biasanya diisi dengan tanggal kegiatan Posyandu dilakukan."
     )
     st.caption("ℹ️ *Secara bawaan (default), ini adalah tanggal hari ini.*")
@@ -52,12 +53,10 @@ with st.sidebar:
         col1, col2 = st.columns(2)
         with col1:
             min_months = st.number_input("Batas Paling Muda (Bulan)", min_value=0, value=17, step=1, help="Ketik angka minimal dalam hitungan bulan.")
-            # Teks dinamis yang langsung berubah saat angka diganti
             st.markdown(f"<span style='color: #2e86c1;'>✨ <b>{format_umur(min_months)}</b></span>", unsafe_allow_html=True)
             
         with col2:
             max_months = st.number_input("Batas Paling Tua (Bulan)", min_value=0, value=59, step=1, help="Ketik angka maksimal dalam hitungan bulan.")
-            # Teks dinamis yang langsung berubah saat angka diganti
             st.markdown(f"<span style='color: #c0392b;'>✨ <b>{format_umur(max_months)}</b></span>", unsafe_allow_html=True)
             
         if min_months > max_months:
