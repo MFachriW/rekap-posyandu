@@ -2,4 +2,6 @@ streamlit
 pandas
 xlsxwriter
 lxml
+beautifulsoup4
+html5lib
 python-dateutil

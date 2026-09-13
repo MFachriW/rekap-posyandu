@@ -8,7 +8,7 @@ import io
 st.set_page_config(page_title="Rekap Balita Posyandu", page_icon="👶", layout="wide")
 
 st.title("👶 Aplikasi Rekap Data Balita Posyandu")
-st.markdown("Unggah file sistem, atur kriteria umur, dan unduh hasil rekapnya dalam bentuk Excel yang sudah rapi.")
+st.markdown("Unggah file sistem (e-PPGBM / Sigizi / Excel), atur kriteria umur, dan unduh hasil rekapnya dalam bentuk Excel yang sudah rapi.")
 
 st.info("💡 **Cara Pakai:** Sesuaikan pengaturan di panel sebelah kiri terlebih dahulu, lalu unggah file Posyandu Anda di kotak bagian tengah.")
 
@@ -23,6 +23,41 @@ def format_umur(bulan_total):
     else:
         return f"{tahun} tahun {bulan} bulan"
 
+# Fungsi Parser Robust Multi-Format (HTML Table, Excel asli, CSV)
+def parse_file_robust(file_bytes):
+    # 1. Coba baca sebagai HTML table menggunakan BytesIO
+    try:
+        dfs = pd.read_html(io.BytesIO(file_bytes))
+        if dfs and len(dfs) > 0:
+            return dfs[0]
+    except Exception:
+        pass
+
+    # 2. Coba baca sebagai HTML table menggunakan StringIO (berbagai encoding)
+    for enc in ["utf-8", "latin-1", "cp1252"]:
+        try:
+            text = file_bytes.decode(enc, errors="ignore")
+            dfs = pd.read_html(io.StringIO(text))
+            if dfs and len(dfs) > 0:
+                return dfs[0]
+        except Exception:
+            pass
+
+    # 3. Coba baca sebagai file Excel asli (.xlsx / .xls binary)
+    try:
+        return pd.read_excel(io.BytesIO(file_bytes))
+    except Exception:
+        pass
+
+    # 4. Coba baca sebagai CSV
+    for enc in ["utf-8", "latin-1", "cp1252"]:
+        try:
+            return pd.read_csv(io.BytesIO(file_bytes), encoding=enc)
+        except Exception:
+            pass
+
+    raise ValueError("Format file tidak dikenali atau tidak berisi tabel data.")
+
 # --- BAGIAN PENGATURAN UI (SIDEBAR) ---
 with st.sidebar:
     st.header("⚙️ Pengaturan Data")
@@ -33,7 +68,7 @@ with st.sidebar:
     target_date = st.date_input(
         "Hitung umur anak per tanggal berapa?", 
         value=datetime.today(),
-        format="DD/MM/YYYY",  # <--- INI DIA YANG SEMPAT HILANG TADI!
+        format="DD/MM/YYYY",
         help="Umur setiap anak akan dihitung secara akurat berdasarkan tanggal yang Anda pilih di sini. Biasanya diisi dengan tanggal kegiatan Posyandu dilakukan."
     )
     st.caption("ℹ️ *Secara bawaan (default), ini adalah tanggal hari ini.*")
@@ -69,7 +104,7 @@ with st.sidebar:
 # --- BAGIAN UPLOAD FILE ---
 st.markdown("### 📂 Masukkan File Posyandu")
 uploaded_files = st.file_uploader(
-    "Klik untuk memilih file, atau tarik dan lepas file di sini (.txt, .xls, .html)", 
+    "Klik untuk memilih file, atau tarik dan lepas file di sini (.txt, .xls, .html, .xlsx)", 
     accept_multiple_files=True,
     help="Anda bisa memasukkan banyak file sekaligus. Tahan tombol CTRL di keyboard untuk memilih banyak file."
 )
@@ -89,12 +124,18 @@ if uploaded_files and st.button("🚀 Proses Semua Data Sekarang", type="primary
         
         for file in uploaded_files:
             try:
-                df_list = pd.read_html(file.getvalue())
-                df = df_list[0]
+                df = parse_file_robust(file.getvalue())
+                df.columns = df.columns.astype(str).str.strip()
+                
                 cols_to_keep = ['Nama', 'JK', 'Tgl Lahir', 'Nama Ortu', 'Desa/Kel', 'Posyandu']
+                missing_cols = [c for c in cols_to_keep if c not in df.columns]
+                if missing_cols:
+                    st.error(f"File '{file.name}' tidak memiliki kolom wajib: {', '.join(missing_cols)}")
+                    continue
+                    
                 all_data.append(df[cols_to_keep].copy())
             except Exception as e:
-                st.error(f"Gagal membaca file {file.name}. Pastikan formatnya benar.")
+                st.error(f"Gagal membaca file {file.name}: {str(e)}")
         
         if not all_data:
             st.error("Tidak ada data yang bisa dibaca dari file yang dimasukkan.")
@@ -105,7 +146,13 @@ if uploaded_files and st.button("🚀 Proses Semua Data Sekarang", type="primary
         df_master['Desa/Kel'] = df_master['Desa/Kel'].astype(str).str.strip().str.upper()
         df_master['Posyandu'] = df_master['Posyandu'].astype(str).str.strip()
 
-        df_master['Tgl Lahir Datetime'] = pd.to_datetime(df_master['Tgl Lahir'], format='%d-%m-%Y', errors='coerce')
+        # Parsing tanggal lahir secara fleksibel (mendukung DD-MM-YYYY, YYYY-MM-DD, dsb.)
+        df_master['Tgl Lahir Datetime'] = pd.to_datetime(
+            df_master['Tgl Lahir'].astype(str).str.strip(), 
+            format='mixed', 
+            dayfirst=True, 
+            errors='coerce'
+        )
         umur_teks = []
         umur_bulan_total = []
         
